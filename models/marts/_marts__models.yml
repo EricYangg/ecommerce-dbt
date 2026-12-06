@@ -1,0 +1,94 @@
+version: 2
+
+models:
+  - name: dim_products
+    description: One row per product. Descriptive attributes only.
+    columns:
+      - name: product_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: list_price_amount
+        description: Current list price. What a customer actually paid is on fct_order_lines.
+
+  - name: dim_customers
+    description: One row per customer, with first order date and lifetime order count. Guest checkouts are not included because they have no customer_id.
+    columns:
+      - name: customer_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: first_order_date
+        description: Local date of the customer's first order. Null if they have never ordered.
+      - name: lifetime_orders
+        description: Number of orders. 0 for customers who never ordered.
+
+  - name: fct_order_lines
+    description: One row per order line, with order, customer and product ids and the net amount per line.
+    columns:
+      - name: order_line_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: order_id
+        description: Foreign key to fct_orders.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: customer_id
+        description: Foreign key to dim_customers.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_id
+      - name: product_id
+        description: Foreign key to dim_products.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_id
+      - name: line_net_amount
+        description: Net amount for the line, quantity times unit price, minus the line discount. After discounts, before tax.
+        data_tests:
+          - not_null
+
+  - name: fct_orders
+    description: One row per order, with order amounts, line and item counts and refund totals.
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Foreign key to dim_customers.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_id
+      - name: line_count
+        description: Number of lines in the order.
+        data_tests:
+          - not_null
+      - name: item_count
+        description: Number of items in the order.
+        data_tests:
+          - not_null
+      - name: refund_amount
+        description: Amount refunded for the order.
+        data_tests:
+          - not_null
+      - name: is_refunded
+        description: Whether the order has been refunded.
+        data_tests:
+          - not_null
