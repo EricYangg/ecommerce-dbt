@@ -1,0 +1,19 @@
+version: 2
+
+sources:
+  - name: shopify
+    description: Raw Shopify-style export, loaded as STRING columns by scripts/load_to_bigquery.py.
+    schema: raw_shopify
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 2, period: day}
+    tables:
+      - name: customers
+      - name: products
+      - name: orders
+        columns:
+          - name: id
+            description: Shopify order id. Not unique in raw, because re-pulled API pages create duplicates.
+      - name: order_lines
+      - name: refunds

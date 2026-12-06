@@ -1,0 +1,99 @@
+version: 2
+
+models:
+  - name: stg_shopify__orders
+    description: One row per Shopify order. Duplicates from re-pulled pages are removed, types are cast, and columns are renamed.
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Null for guest checkouts.
+      - name: ordered_at
+        description: Order time in UTC.
+        data_tests:
+          - not_null
+      - name: order_date
+        description: Order date in the store's local time (America/Toronto).
+      - name: financial_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["paid", "refunded", "partially_refunded"]
+  - name: stg_shopify__customers
+    description: One row per customer, with emails trimmed and lowercased and type cast.
+    columns:
+      - name: customer_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: email
+        description: Cleaned email, trimmed and lowercase.
+        data_tests:
+          - unique
+          - not_null
+  - name: stg_shopify__products
+    description: One row per product, with price numeric cast.
+    columns:
+      - name: product_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+  - name: stg_shopify__order_lines
+    description: One row per order line, meaning one product on one order.
+    columns:
+      - name: order_line_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: order_id
+        description: Foreign key to stg_shopify__orders.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_shopify__orders')
+                field: order_id
+      - name: product_id
+        description: Foreign key to stg_shopify__products.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_shopify__products')
+                field: product_id
+  - name: stg_shopify__refunds
+    description: One row per refund. In this data an order has at most one refund. Amounts include tax.
+    columns:
+      - name: refund_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: order_id
+        description: Foreign key to stg_shopify__orders.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_shopify__orders')
+                field: order_id
+      - name: refunded_at
+        description: Refund time in UTC.
+      - name: refund_date
+        description: Refund date in the store's local time (America/Toronto).
+      - name: refund_amount
+        description: Amount refunded, calculated from the tax-inclusive order total.
+        data_tests:
+          - not_null
+      - name: refund_reason
+        description: Why the customer was refunded.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["trial_return", "changed_mind", "damaged", "other"]
