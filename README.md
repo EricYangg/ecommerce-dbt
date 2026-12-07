@@ -83,13 +83,25 @@ GitHub Actions runs on every push to `main` and every pull request. It starts a 
 - **Reconcile across layers.** A passing test only proves what it checks, so totals are compared between layers. Totals still miss rows in the wrong place, so they add to row-level tests and do not replace them.
 - **Write metric definitions down.** Net revenue and tax-inclusive refunds cannot be mixed, so each definition is in the column descriptions.
 
-## Not included and next steps
+## Next steps
 
-- **Production environment.** There is no `dbt_prod` dataset. The next step is separate development, CI and production datasets.
-- **Scheduling and alerts.** Nothing runs on a schedule today. I would add scheduled production builds and a notification when a test fails.
-- **Incremental models.** Not built. The project runs in the BigQuery sandbox without billing, so merge-style incremental loads were out of scope.
-- **Refunds.** They are shown beside net revenue and not netted against it.
-- **Cohort table.** A cohort month with no activity has no row, so retention for those months is missing and not zero.
+Potential improvements, and what I would do differently if starting over.
+
+### Improvements I would make next
+
+- **Production environment.** Add a `dbt_prod` dataset deployed only from `main`, with branch protection that requires CI to pass.
+- **Incremental models.** With BigQuery billing enabled, make `fct_orders` and `fct_order_lines` incremental, partitioned by `order_date` and clustered by `customer_id`, so cost grows with new data and not with total history.
+- **Scheduling and alerts.** Run generate, load and `dbt build` as a daily Airflow DAG with retries and failure notifications.
+- **Refunds net of tax.** Refunds include tax, so they are reported separately from net revenue. Add a pre-tax refund column using `refund_amount * subtotal_amount / total_amount`.
+- **Cohort months with no activity.** The cohort table has no row for months where nobody ordered. Fill those with zeros so retention is measured against every cohort old enough to have the month.
+
+### If I started over
+
+- **Write column descriptions as I build each model.** Only 54 of 101 columns are documented, and going back is slower than doing it in the moment.
+- **Run `dbt source freshness` in CI from the start.** It is configured but not used.
+- **Work through pull requests from day one.** I pushed straight to `main`, so CI detects problems after the push and cannot prevent them.
+- **Decide the time zone before building.** 2,127 of 8,000 orders (26.6%) fall on a different date in Toronto time than in UTC, and all 34 months change.
+- **Write metric definitions first.** Net revenue is the order subtotal, after discounts and before tax.
 
 ## Run it yourself
 
