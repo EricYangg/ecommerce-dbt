@@ -109,3 +109,56 @@ models:
         data_tests:
           - unique
           - not_null
+
+  - name: mart_monthly_kpis
+    description: One row per calendar month, with order counts, revenue, refunds and rates.
+    columns:
+      - name: month_start_date
+        description: Month start date.
+        data_tests:
+          - unique
+          - not_null
+      - name: order_count
+        description: Number of orders in the month.
+        data_tests:
+          - not_null
+      - name: net_revenue
+        description: Sum of order subtotals for the month. After discounts, before tax.
+        data_tests:
+          - not_null
+      - name: refund_amount
+        description: Sum of refunds for the month. Includes tax, so it is not comparable with net_revenue.
+        data_tests:
+          - not_null
+      - name: refunded_orders
+        description: Number of refunded orders in the month.
+      - name: refund_rate
+        description: Ratio of refunded orders to total orders.
+      - name: avg_order_value
+        description: Average order value for the month.
+      - name: guest_order_share
+        description: Ratio of guest orders to total orders.
+
+  - name: mart_customer_cohorts
+    description: One row per signup cohort and month since first order, with cohort size and active customers.
+    columns:
+      - name: cohort_month
+        description: Month of the cohort.
+        data_tests:
+          - not_null
+      - name: month_since_first_order
+        description: Number of months since the first order.
+        data_tests:
+          - not_null
+      - name: cohort_size
+        description: Number of customers in the cohort.
+        data_tests:
+          - not_null
+      - name: active_customers
+        description: Number of active customers in the cohort.
+        data_tests:
+          - not_null
+      - name: retention_rate
+        description: Ratio of active customers to cohort size.
+        data_tests:
+          - not_null
