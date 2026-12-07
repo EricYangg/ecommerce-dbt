@@ -100,6 +100,20 @@ models:
               arguments:
                 to: ref('dim_date')
                 field: date_day
+      - name: ordered_at
+        description: Time the order was placed, as a UTC timestamp.
+      - name: is_guest_checkout
+        description: True when the order has no customer_id.
+      - name: financial_status
+        description: Payment status of the order from the source system.
+      - name: subtotal_amount
+        description: Order amount after discounts and before tax. Net revenue is built from this.
+      - name: discount_amount
+        description: Total discount applied to the order.
+      - name: tax_amount
+        description: Tax charged on the order.
+      - name: total_amount
+        description: Subtotal plus tax. What the customer paid.
 
   - name: dim_date
     description: One row per calendar day.
