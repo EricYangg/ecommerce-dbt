@@ -1,0 +1,7 @@
+# Copy to docker-compose.override.yml (git ignores it) and set your own paths.
+# The first mount gives the scheduler the repo. The second gives it the key folder, read-only.
+services:
+  scheduler:
+    volumes:
+      - C:/path/to/ecommerce-dbt:/usr/local/airflow/ecommerce-dbt
+      - C:/path/to/key-folder:/usr/local/airflow/gcp:ro

@@ -66,6 +66,27 @@ The reconciliation tests compare totals, so they catch dropped or double-counted
 
 GitHub Actions runs on every push to `main` and every pull request. It starts a fresh Ubuntu machine, installs `requirements.txt`, writes the service account key from a repository secret, and runs `dbt build` into a separate `dbt_ci` dataset. Local development uses `dbt_dev`.
 
+## Orchestration
+
+![Airflow DAG](docs/airflow_dag.png)
+
+A daily Airflow DAG, `dbt_daily`, runs the whole pipeline in order: `generate_data >> load_to_bigquery >> dbt_build`. It runs locally in Docker with the Astro CLI (Airflow 3, Astro Runtime 3.4). This is a local setup, so the schedule only fires while Docker is running. It is not deployed to a hosted scheduler.
+
+- **Schedule.** `@daily`, which is midnight UTC (7 PM Toronto time).
+- **No catchup.** Every run is a full refresh: a fixed random seed, a `WRITE_TRUNCATE` load and a full `dbt build`. Running missed days would only repeat the same work. Catchup suits pipelines where each run loads its own day of data.
+- **One run at a time.** `max_active_runs=1`, so two runs never write the same tables at once.
+- **One retry after 5 minutes.** That covers a brief network error. More retries would only delay a failure that cannot fix itself, such as a failing dbt test.
+- **dbt in its own virtual environment** inside the Airflow image, so its packages cannot clash with Airflow's. The versions are pinned in both `requirements.txt` and `orchestration/Dockerfile`, and the two must be changed together.
+- **Explicit working directory.** Each task sets `cwd` to the repo, because the scripts read and write `data/raw` with relative paths. Without it, Airflow runs a task in a temporary folder, so generated files would be lost while the task still reported success.
+- **Files mounted, not copied.** The repo and the key folder are mounted into the scheduler container through a git-ignored `docker-compose.override.yml`. The key is mounted read-only and is never baked into the image. `orchestration/docker-compose.override.example.yml` shows the format.
+- **Dataset.** Scheduled runs write to `dbt_dev`, the development dataset.
+
+A full run takes about 55 seconds (measured: 2.8 s to generate, 15.8 s to load and 33.1 s for `dbt build`). A green run only proves the commands exited cleanly, so a BigQuery check confirms the data landed: the raw load time matches the run, with the expected row counts.
+
+![BigQuery load check](docs/airflow_load_check.png)
+
+DAG tests run with `astro dev pytest`. They check that every DAG imports without errors, has tags and sets at least one retry.
+
 ## Design choices
 
 1. **Views for staging, tables for marts.** A view stores a query and re-runs it on every read, so staging is always fresh and takes no storage. A table stores the data, so a mart is computed once per build and read quickly by dashboards.
@@ -77,31 +98,15 @@ GitHub Actions runs on every push to `main` and every pull request. It starts a 
 7. **Deduplicate in staging.** `row_number() over (partition by id order by _loaded_at desc)` keeps the most recent load of each order. That removed 80 duplicates (8,080 raw rows down to 8,000). Doing it once in staging means every model downstream sees clean data.
 8. **A separate CI dataset.** CI rebuilds everything on every push. Writing to `dbt_dev` would overwrite the tables used for development, and a failed run could leave them half-built. `dbt_ci` is disposable.
 
-## Lessons learned
-
-- **Fix the grain first.** Each model starts with the question "what is one row?", and the join direction follows from the answer.
-- **Reconcile across layers.** A passing test only proves what it checks, so totals are compared between layers. Totals still miss rows in the wrong place, so they add to row-level tests and do not replace them.
-- **Write metric definitions down.** Net revenue and tax-inclusive refunds cannot be mixed, so each definition is in the column descriptions.
-
 ## Next steps
 
-Potential improvements, and what I would do differently if starting over.
-
-### Improvements I would make next
-
-- **Production environment.** Add a `dbt_prod` dataset deployed only from `main`, with branch protection that requires CI to pass.
+- **Production environment.** Add a `dbt_prod` dataset deployed only from `main`, with branch protection so a pull request cannot merge until CI passes. Today CI runs on every push and pull request, but nothing blocks a merge.
 - **Incremental models.** With BigQuery billing enabled, make `fct_orders` and `fct_order_lines` incremental, partitioned by `order_date` and clustered by `customer_id`, so cost grows with new data and not with total history.
-- **Scheduling and alerts.** Run generate, load and `dbt build` as a daily Airflow DAG with retries and failure notifications.
+- **Failure alerts and hosted scheduling.** The DAG runs locally and only while Docker is up. Next would be a notification when a run fails, and running the DAG on a hosted scheduler.
+- **Source freshness in CI.** Freshness is configured on the raw source (warn after 2 days) but not yet checked. Adding `dbt source freshness` to CI would flag a stale load.
 - **Refunds net of tax.** Refunds include tax, so they are reported separately from net revenue. Add a pre-tax refund column using `refund_amount * subtotal_amount / total_amount`.
 - **Cohort months with no activity.** The cohort table has no row for months where nobody ordered. Fill those with zeros so retention is measured against every cohort old enough to have the month.
-
-### If I started over
-
-- **Write column descriptions as I build each model.** Only 54 of 101 columns are documented, and going back is slower than doing it in the moment.
-- **Run `dbt source freshness` in CI from the start.** It is configured but not used.
-- **Work through pull requests from day one.** I pushed straight to `main`, so CI detects problems after the push and cannot prevent them.
-- **Decide the time zone before building.** 2,127 of 8,000 orders (26.6%) fall on a different date in Toronto time than in UTC, and all 34 months change.
-- **Write metric definitions first.** Net revenue is the order subtotal, after discounts and before tax.
+- **Column documentation.** 54 of 101 columns have descriptions (38 of 58 in the marts, 16 of 43 in staging). Every model has a description. The remaining columns would be documented next.
 
 ## Run it yourself
 
@@ -120,6 +125,8 @@ python scripts/load_to_bigquery.py
 dbt build
 ```
 
+To run the same pipeline in Airflow, install Docker Desktop and the Astro CLI, then follow `orchestration/README.md`.
+
 `load_to_bigquery.py` creates the `raw_shopify` dataset. dbt writes to the dataset named in `DBT_DATASET`. To browse the docs site, run `dbt docs generate` and then `dbt docs serve`.
 
 ## Repository layout
@@ -129,7 +136,8 @@ scripts/                   data generator and BigQuery loader
 models/staging/shopify/    source definitions and staging views
 models/marts/              dimensions, facts and marts
 tests/                     singular tests
-docs/                      lineage graph
+docs/                      lineage graph and Airflow screenshots
+orchestration/             Airflow project (Astro CLI): Dockerfile, DAG and DAG tests
 .github/workflows/ci.yml   CI workflow
 ```
 
